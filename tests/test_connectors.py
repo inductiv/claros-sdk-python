@@ -873,7 +873,8 @@ async def test_xero_client_with_tenant_override_and_kwargs():
     async with ClarOSClient(base_url="http://localhost:8080", httpx_client=httpx_client) as client:
         xero_client = await client.connectors.xero(
             "xero_custom",
-            tenant_id="custom-tenant-999",
+            tenant_id="claros-tenant-1",
+            xero_tenant_id="custom-tenant-999",
             debug=True,
             pool_threads=2,
         )
@@ -886,5 +887,78 @@ async def test_xero_client_with_tenant_override_and_kwargs():
         querys: list[tuple[str, str]] = []
         xero_client.update_params_for_auth(headers, querys, ["oauth2"])
         assert headers.get("Authorization") == "Bearer xero_token_abc"
+
+
+@pytest.mark.asyncio
+async def test_connector_tenant_id_override_and_cache_isolation():
+    calls: list[tuple[str | None, str | None]] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        header_tid = request.headers.get("X-Tenant-ID")
+        param_tid = request.url.params.get("tenant_id")
+        calls.append((header_tid, param_tid))
+        effective = param_tid or header_tid or "none"
+        return httpx.Response(
+            200,
+            json={
+                "code": 200,
+                "message": "OK",
+                "data": {
+                    "token": f"token-for-{effective}",
+                    "token_type": "Bearer",
+                    "expires_in": 3600,
+                    "provider": "xero",
+                    "connection_key": "xero",
+                    "connected_organization": {"id": f"xero-org-{effective}"},
+                },
+            },
+        )
+
+    httpx_client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+    async with ClarOSClient(
+        base_url="http://localhost:8080",
+        httpx_client=httpx_client,
+        tenant_id="tenant-default",
+    ) as client:
+        # Inherits client tenant_id in X-Tenant-ID header without query param
+        t_default = await client.connectors.resolve("xero")
+        assert t_default.token == "token-for-tenant-default"
+        assert calls[-1] == ("tenant-default", None)
+
+        # Cached hit for default tenant
+        assert (await client.connectors.resolve("xero")).token == "token-for-tenant-default"
+        assert len(calls) == 1
+
+        # Explicit tenant_id override sets both X-Tenant-ID header and query param
+        t_override = await client.connectors.resolve("xero", tenant_id="tenant-b")
+        assert t_override.token == "token-for-tenant-b"
+        assert calls[-1] == ("tenant-b", "tenant-b")
+        assert len(calls) == 2
+
+        # Cache isolated per tenant
+        assert (await client.connectors.resolve("xero")).token == "token-for-tenant-default"
+        assert (await client.connectors.resolve("xero", tenant_id="tenant-b")).token == "token-for-tenant-b"
+        assert len(calls) == 2
+
+        # Xero connector forwards ClarOS tenant_id to resolve without overwriting xero-tenant-id
+        xero_client = await client.connectors.xero("xero", tenant_id="tenant-c")
+        assert calls[-1] == ("tenant-c", "tenant-c")
+        assert xero_client.tenant_id == "xero-org-tenant-c"
+        assert xero_client.default_headers.get("xero-tenant-id") == "xero-org-tenant-c"
+
+        # clear_cache(key, tenant_id=...) only evicts that tenant
+        client.connectors.clear_cache("xero", tenant_id="tenant-b")
+        await client.connectors.resolve("xero")
+        assert len(calls) == 3
+        await client.connectors.resolve("xero", tenant_id="tenant-b")
+        assert len(calls) == 4
+
+        # clear_cache(key) evicts that key across all tenants
+        client.connectors.clear_cache("xero")
+        await client.connectors.resolve("xero")
+        await client.connectors.resolve("xero", tenant_id="tenant-b")
+        assert len(calls) == 6
+        assert calls[-2] == ("tenant-default", None)
+        assert calls[-1] == ("tenant-b", "tenant-b")
 
 

@@ -554,16 +554,16 @@ async with ClarOSClient(
 #### Third-Party Connectors:
 
 - **`client.connectors` (`ConnectorsManager`)**:
-  - `http(key, force_refresh=False, httpx_client=None, **kwargs)` -> `HTTPConnector` with authentication applied.
-  - `http_get(key, path="", force_refresh=False, **kwargs)` -> Executes GET and returns raw `httpx.Response`.
-  - `http_post(key, body=None, path="", force_refresh=False, **kwargs)` -> Executes POST and returns raw `httpx.Response`.
+  - `http(key, force_refresh=False, httpx_client=None, tenant_id=None, **kwargs)` -> `HTTPConnector` with authentication applied.
+  - `http_get(key, path="", force_refresh=False, tenant_id=None, **kwargs)` -> Executes GET and returns raw `httpx.Response`.
+  - `http_post(key, body=None, path="", force_refresh=False, tenant_id=None, **kwargs)` -> Executes POST and returns raw `httpx.Response`.
   - `mcp(key, ...)` / `mcp_get(...)` / `mcp_post(...)` -> Aliases for `http`, `http_get`, `http_post`.
-  - `google(key, service=None, version=None, force_refresh=False, **kwargs)` -> Official `googleapiclient` Resource with credentials applied.
-  - `stripe(key, force_refresh=False, **kwargs)` -> Official `stripe.StripeClient` with ApiKey applied.
-  - `clickhouse(key, force_refresh=False, **kwargs)` -> Official `clickhouse_connect` client with credentials applied.
-  - `xero(key, force_refresh=False, **kwargs)` -> Official `xero-python` `ApiClient` with credentials and connected organization `xero-tenant-id` hard-embedded.
-  - `resolve(key, force_refresh=False)` / `get_token(key, force_refresh=False)` -> `ConnectorTokenData` (includes `connected_organization`, `credentials`, cached in-memory, auto-refreshed when expired).
-  - `clear_cache(key=None)` -> Clears in-memory token cache.
+  - `google(key, service=None, version=None, force_refresh=False, tenant_id=None, **kwargs)` -> Official `googleapiclient` Resource with credentials applied.
+  - `stripe(key, force_refresh=False, tenant_id=None, **kwargs)` -> Official `stripe.StripeClient` with ApiKey applied.
+  - `clickhouse(key, force_refresh=False, tenant_id=None, **kwargs)` -> Official `clickhouse_connect` client with credentials applied.
+  - `xero(key, force_refresh=False, tenant_id=None, **kwargs)` -> Official `xero-python` `ApiClient` with credentials and connected organization `xero-tenant-id` hard-embedded (pass `xero_tenant_id=` to override the Xero org ID).
+  - `resolve(key, force_refresh=False, tenant_id=None)` / `get_token(key, force_refresh=False, tenant_id=None)` -> `ConnectorTokenData` (includes `connected_organization`, `credentials`, cached in-memory per `(tenant, key)`, auto-refreshed when expired).
+  - `clear_cache(key=None, tenant_id=None)` -> Clears in-memory token cache.
 
 #### User & Tenant Methods:
 
