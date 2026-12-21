@@ -60,6 +60,7 @@ from claros_sdk.storage import (
     PresignedURLResponse,
     StorageAsset,
     StorageAssetListResponse,
+    StorageFolder,
     StorageManager,
     StoragePaginationMeta,
 )
@@ -103,6 +104,7 @@ __all__ = [
     "SlackChannel",
     "StorageAsset",
     "StorageAssetListResponse",
+    "StorageFolder",
     "StorageManager",
     "StoragePaginationMeta",
     "StreamEvent",

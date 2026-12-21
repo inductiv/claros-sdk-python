@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -11,10 +11,12 @@ class StorageAsset(BaseModel):
 
     model_config = ConfigDict(extra="allow")
 
+    type: Literal["file"] = "file"
     id: str
     tenant_id: str
     user_id: str | None = None
     category: str = "general"
+    subfolder: str | None = None
     file_name: str
     content_type: str = "application/octet-stream"
     file_size_bytes: int = 0
@@ -57,19 +59,35 @@ class StoragePaginationMeta(BaseModel):
     limit: int = 20
 
 
-class StorageAssetListResponse(BaseModel):
-    """Paginated list of tenant storage assets."""
+class StorageFolder(BaseModel):
+    """Folder entry returned when listing tenant storage contents."""
 
     model_config = ConfigDict(extra="allow")
 
-    items: list[StorageAsset] = Field(default_factory=list)
+    type: Literal["folder"] = "folder"
+    folder_name: str
+    subfolder: str
+
+
+class StorageAssetListResponse(BaseModel):
+    """Paginated list of tenant storage folders and assets."""
+
+    model_config = ConfigDict(extra="allow")
+
+    items: list[StorageAsset | StorageFolder] = Field(default_factory=list)
     meta: StoragePaginationMeta = Field(default_factory=StoragePaginationMeta)
 
     @classmethod
     def from_api_response(cls, data: dict[str, Any]) -> StorageAssetListResponse:
         raw_items = data.get("payload", []) if isinstance(data, dict) else []
         raw_meta = data.get("meta", {}) if isinstance(data, dict) else {}
+        items: list[StorageAsset | StorageFolder] = [
+            StorageFolder.model_validate(item)
+            if isinstance(item, dict) and item.get("type") == "folder"
+            else StorageAsset.model_validate(item)
+            for item in (raw_items or [])
+        ]
         return cls(
-            items=[StorageAsset.model_validate(item) for item in (raw_items or [])],
+            items=items,
             meta=StoragePaginationMeta.model_validate(raw_meta or {}),
         )

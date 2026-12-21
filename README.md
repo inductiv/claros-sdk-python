@@ -611,8 +611,8 @@ async with ClarOSClient(
 #### Multi-Tenant File Storage:
 
 - **`client.storage` (`StorageManager`)**:
-  - `upload(file, file_name=None, category="general", content_type=None, ...)` -> `StorageAsset` (`POST /api/v1/platform/storage/upload`).
-  - `list_files(page=1, limit=20, category=None, ...)` -> `StorageAssetListResponse` (`GET /api/v1/platform/storage/files`).
+  - `upload(file, file_name=None, category="general", content_type=None, subfolder=None, ...)` -> `StorageAsset` (`POST /api/v1/platform/storage/upload`).
+  - `list_files(page=1, limit=20, category=None, folder_name=None, ...)` -> `StorageAssetListResponse` (`GET /api/v1/platform/storage/files`).
   - `get_metadata(file_id, ...)` -> `StorageAsset` (`GET /api/v1/platform/storage/files/{id}/metadata`).
   - `get_presigned_url(file_id, ...)` -> `PresignedURLResponse` (`GET /api/v1/platform/storage/files/{id}?presign=true`).
   - `download(file_id, ...)` -> `bytes` (`GET /api/v1/platform/storage/files/{id}`).
@@ -651,11 +651,13 @@ async with ClarOSClient(
 - **`AgentTool`**:
   - `name`: `str`, `description`: `str`, `parameters`: `dict[str, Any]`, `handler`: callable, `to_openai_tool()`: convert to OpenAI schema format
 - **`StorageAsset`**:
-  - `id`: `str`, `tenant_id`: `str`, `user_id`: `str | None`, `category`: `str`, `file_name`: `str`, `content_type`: `str`, `file_size_bytes`: `int`, `bucket_name`: `str`, `file_key`: `str`, `checksum`: `str | None`, `created_at`: `datetime | str | None`, `updated_at`: `datetime | str | None`
+  - `type`: `Literal["file"]`, `id`: `str`, `tenant_id`: `str`, `user_id`: `str | None`, `category`: `str`, `subfolder`: `str | None`, `file_name`: `str`, `content_type`: `str`, `file_size_bytes`: `int`, `bucket_name`: `str`, `file_key`: `str`, `checksum`: `str | None`, `created_at`: `datetime | str | None`, `updated_at`: `datetime | str | None`
+- **`StorageFolder`**:
+  - `type`: `Literal["folder"]`, `folder_name`: `str`, `subfolder`: `str`
 - **`PresignedURLResponse`**:
   - `id`: `str`, `download_url`: `str`, `expires_at`: `datetime | str | None`, `expires_in`: `int`
 - **`StorageAssetListResponse`**:
-  - `items`: `list[StorageAsset]`, `meta`: `StoragePaginationMeta` (`total`, `has_next`, `page`, `limit`)
+  - `items`: `list[StorageAsset | StorageFolder]`, `meta`: `StoragePaginationMeta` (`total`, `has_next`, `page`, `limit`)
 - **`UserTenantResponse`**:
   - `success`: `bool`
   - `message`: `str`

@@ -54,6 +54,7 @@ class StorageManager:
         file_name: str | None = None,
         category: str = "general",
         content_type: str | None = None,
+        subfolder: str | None = None,
         tenant_id: str | None = None,
         workspace_id: str | None = None,
         user_id: str | None = None,
@@ -80,7 +81,11 @@ class StorageManager:
         )
         params = self._build_params(tenant_id=tenant_id)
         files = {"file": (file_name, file_bytes, content_type)}
-        data = {"category": category} if category else {}
+        data: dict[str, str] = {}
+        if category:
+            data["category"] = category
+        if subfolder:
+            data["subfolder"] = subfolder
 
         try:
             response = await self._client._client.post(
@@ -99,16 +104,21 @@ class StorageManager:
         page: int = 1,
         limit: int = 20,
         category: str | None = None,
+        folder_name: str | None = None,
         tenant_id: str | None = None,
         workspace_id: str | None = None,
         user_id: str | None = None,
     ) -> StorageAssetListResponse:
-        """List tenant files via GET /api/v1/platform/storage/files."""
+        """List tenant files and immediate child folders via GET /api/v1/platform/storage/files."""
         headers = self._client.get_tenant_headers(
             tenant_id=tenant_id, workspace_id=workspace_id, user_id=user_id
         )
         params = self._build_params(
-            tenant_id=tenant_id, page=page, limit=limit, category=category
+            tenant_id=tenant_id,
+            page=page,
+            limit=limit,
+            category=category,
+            folder_name=folder_name,
         )
         res = await self._client.get(
             f"{self.BASE_PATH}/files", params=params, headers=headers
