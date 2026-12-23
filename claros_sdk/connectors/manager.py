@@ -12,6 +12,7 @@ from claros_sdk.connectors.http import HTTPConnector, build_http_connector
 from claros_sdk.connectors.models import (
     CachedConnectorToken,
     ConnectorResolveResponse,
+    ConnectorSyncStatus,
     ConnectorTokenData,
 )
 from claros_sdk.connectors.stripe import build_stripe_client
@@ -134,6 +135,40 @@ class ConnectorsManager:
             return token_data
 
     get_token = resolve
+
+    async def update_sync_status(
+        self,
+        key: str,
+        sync_status: ConnectorSyncStatus | dict[str, Any],
+        tenant_id: str | None = None,
+    ) -> dict[str, Any]:
+        """
+        Update sync_status on a ClarOS connector via PUT /api/v1/platform/connectors/{key}.
+
+        Accepts a connection key (e.g. 'demo-stripe') or connector UUID, matching resolve().
+        Validates the payload against the fixed ConnectorSyncStatus schema before sending.
+        """
+        validated = (
+            sync_status
+            if isinstance(sync_status, ConnectorSyncStatus)
+            else ConnectorSyncStatus.model_validate(sync_status)
+        )
+        headers = self._client.get_tenant_headers(tenant_id=tenant_id)
+        params = {"tenant_id": tenant_id} if tenant_id else None
+        path = f"/api/v1/platform/connectors/{key}"
+        try:
+            return await self._client.put(
+                path,
+                json={"sync_status": validated.model_dump(mode="json")},
+                params=params,
+                headers=headers or None,
+            )
+        except ClarOSAPIError:
+            raise
+        except Exception as exc:
+            raise ClarOSError(
+                f"Failed to update connector sync status for '{key}': {exc}"
+            ) from exc
 
     @overload
     async def google(

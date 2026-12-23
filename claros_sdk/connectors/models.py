@@ -2,9 +2,79 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 import time
-from typing import Any
+from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
+
+ConnectorSyncState = Literal[
+    "idle",
+    "enqueued",
+    "syncing",
+    "backfilling",
+    "synced",
+    "rate_limited",
+    "reconnect_required",
+    "paused",
+    "disabled",
+    "failed",
+]
+
+ConnectorSyncStage = Literal["bronze", "silver", "matching"]
+
+
+class ConnectorSyncStatus(BaseModel):
+    """Fixed sync status payload stored in ClarOS connectors.sync_status."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    status: ConnectorSyncState
+    connection_id: str | None = None
+    claros_connector_key: str
+    workflow_id: str | None = None
+    stage: ConnectorSyncStage | None = None
+    message: str | None = None
+    data_through_date: str | None = None
+    backfill_through_date: str | None = None
+    last_synced_at: str | None = None
+    next_run_at: str | None = None
+    manual_sync_available_at: str | None = None
+    timezone: str
+    error_code: str | None = None
+    error: str | None = None
+    updated_at: str
+
+    @field_validator("claros_connector_key", "timezone")
+    @classmethod
+    def _validate_non_empty(cls, value: str) -> str:
+        if not value.strip():
+            raise ValueError("must not be empty")
+        return value
+
+    @field_validator("data_through_date", "backfill_through_date")
+    @classmethod
+    def _validate_iso_date(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        if len(value) != 10:
+            raise ValueError("must be YYYY-MM-DD")
+        datetime.strptime(value, "%Y-%m-%d")
+        return value
+
+    @field_validator(
+        "last_synced_at",
+        "next_run_at",
+        "manual_sync_available_at",
+        "updated_at",
+    )
+    @classmethod
+    def _validate_iso_timestamp(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        normalized = value[:-1] + "+00:00" if value.endswith("Z") else value
+        parsed = datetime.fromisoformat(normalized)
+        if parsed.tzinfo is None:
+            raise ValueError("must include timezone offset or 'Z'")
+        return value
 
 
 class ConnectorTokenData(BaseModel):

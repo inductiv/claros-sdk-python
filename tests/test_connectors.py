@@ -962,3 +962,99 @@ async def test_connector_tenant_id_override_and_cache_isolation():
         assert calls[-1] == ("tenant-b", "tenant-b")
 
 
+@pytest.mark.asyncio
+async def test_update_sync_status_sends_canonical_payload():
+    from claros_sdk.connectors import ConnectorSyncStatus
+
+    captured: dict = {}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        assert request.method == "PUT"
+        assert request.url.path == "/api/v1/platform/connectors/demo-stripe"
+        assert request.url.params.get("tenant_id") == "tenant-b"
+        assert request.headers.get("X-Tenant-ID") == "tenant-b"
+        captured["body"] = json.loads(request.content.decode())
+        return httpx.Response(200, json={"success": True, "message": "updated", "payload": {}})
+
+    payload = ConnectorSyncStatus(
+        status="synced",
+        connection_id="greensprout-stripe",
+        claros_connector_key="demo-stripe",
+        workflow_id="sync:123",
+        stage=None,
+        message="Up to date",
+        data_through_date="2026-12-23",
+        backfill_through_date=None,
+        last_synced_at="2026-12-23T05:19:14Z",
+        next_run_at="2026-12-23T18:07:00Z",
+        manual_sync_available_at="2026-12-23T05:24:14Z",
+        timezone="Asia/Singapore",
+        error_code=None,
+        error=None,
+        updated_at="2026-12-23T05:19:14Z",
+    )
+
+    httpx_client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+    async with ClarOSClient(
+        base_url="http://localhost:8080",
+        httpx_client=httpx_client,
+        tenant_id="tenant-default",
+    ) as client:
+        res = await client.connectors.update_sync_status(
+            "demo-stripe", payload, tenant_id="tenant-b"
+        )
+        assert res["success"] is True
+        sent = captured["body"]["sync_status"]
+        assert len(sent) == 15
+        assert sent["status"] == "synced"
+        assert sent["claros_connector_key"] == "demo-stripe"
+        assert sent["stage"] is None
+        assert sent["error"] is None
+
+        # Also accepts dict matching schema
+        res2 = await client.connectors.update_sync_status(
+            "demo-stripe",
+            {
+                "status": "syncing",
+                "claros_connector_key": "demo-stripe",
+                "stage": "silver",
+                "timezone": "Asia/Singapore",
+                "updated_at": "2026-12-23T05:20:00Z",
+            },
+            tenant_id="tenant-b",
+        )
+        assert res2["success"] is True
+        assert captured["body"]["sync_status"]["status"] == "syncing"
+        assert captured["body"]["sync_status"]["stage"] == "silver"
+        assert len(captured["body"]["sync_status"]) == 15
+
+
+@pytest.mark.asyncio
+async def test_update_sync_status_validation_errors():
+    from pydantic import ValidationError
+
+    httpx_client = httpx.AsyncClient(
+        transport=httpx.MockTransport(lambda req: httpx.Response(200, json={}))
+    )
+    async with ClarOSClient(base_url="http://localhost:8080", httpx_client=httpx_client) as client:
+        base = {
+            "status": "synced",
+            "claros_connector_key": "demo-stripe",
+            "timezone": "Asia/Singapore",
+            "updated_at": "2026-12-23T05:19:14Z",
+        }
+
+        for bad in [
+            {**base, "status": "unknown"},
+            {**base, "stage": "gold"},
+            {**base, "claros_connector_key": ""},
+            {**base, "timezone": " "},
+            {**base, "data_through_date": "23-12-2026"},
+            {**base, "updated_at": "2026-12-23T05:19:14"},
+            {**base, "extra": True},
+        ]:
+            with pytest.raises(ValidationError):
+                await client.connectors.update_sync_status("conn-uuid-123", bad)
+
+
+

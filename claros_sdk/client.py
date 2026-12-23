@@ -215,6 +215,42 @@ class ClarOSClient:
         except Exception:
             return {"status": "ok", "status_code": response.status_code}
 
+    async def put(
+        self,
+        path: str,
+        json: Any = None,
+        params: dict[str, Any] | None = None,
+        headers: dict[str, str] | None = None,
+    ) -> dict[str, Any]:
+        """Perform an authenticated PUT request against ClarOS API."""
+        url = f"{self.base_url}/{path.lstrip('/')}"
+        req_headers = {"Content-Type": "application/json"}
+
+        auth_header = await self._get_auth_header()
+        if auth_header:
+            req_headers["Authorization"] = auth_header
+        if headers:
+            req_headers.update(headers)
+
+        try:
+            response = await self._client.put(
+                url, json=json, params=params, headers=req_headers
+            )
+        except Exception as exc:
+            raise ClarOSError(f"ClarOS PUT {path} request failed: {exc}") from exc
+
+        if response.status_code not in (200, 201, 202):
+            raise ClarOSAPIError(
+                status_code=response.status_code,
+                message=response.text,
+                payload=json if isinstance(json, dict) else None,
+            )
+
+        try:
+            return response.json()
+        except Exception:
+            return {"status": "ok", "status_code": response.status_code}
+
     # ---------------------------------------------------------------------------
     # M2M Token Acquisition
     # ---------------------------------------------------------------------------
