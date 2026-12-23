@@ -23,14 +23,15 @@ ConnectorSyncStage = Literal["bronze", "silver", "matching"]
 
 
 class ConnectorSyncStatus(BaseModel):
-    """Fixed sync status payload stored in ClarOS connectors.sync_status."""
+    """Sync status payload stored in ClarOS connectors.sync_status."""
 
-    model_config = ConfigDict(extra="forbid")
+    model_config = ConfigDict(extra="allow")
 
     status: ConnectorSyncState
     connection_id: str | None = None
     claros_connector_key: str
     workflow_id: str | None = None
+    idempotency_key: str | None = None
     stage: ConnectorSyncStage | None = None
     message: str | None = None
     data_through_date: str | None = None

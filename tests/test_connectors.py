@@ -981,6 +981,7 @@ async def test_update_sync_status_sends_canonical_payload():
         connection_id="greensprout-stripe",
         claros_connector_key="demo-stripe",
         workflow_id="sync:123",
+        idempotency_key="idem-a1b2c3d4",
         stage=None,
         message="Up to date",
         data_through_date="2026-12-23",
@@ -1005,13 +1006,14 @@ async def test_update_sync_status_sends_canonical_payload():
         )
         assert res["success"] is True
         sent = captured["body"]["sync_status"]
-        assert len(sent) == 15
+        assert len(sent) == 16
         assert sent["status"] == "synced"
         assert sent["claros_connector_key"] == "demo-stripe"
+        assert sent["idempotency_key"] == "idem-a1b2c3d4"
         assert sent["stage"] is None
         assert sent["error"] is None
 
-        # Also accepts dict matching schema
+        # Also accepts dict matching schema, including extra fields (non-strict)
         res2 = await client.connectors.update_sync_status(
             "demo-stripe",
             {
@@ -1020,13 +1022,16 @@ async def test_update_sync_status_sends_canonical_payload():
                 "stage": "silver",
                 "timezone": "Asia/Singapore",
                 "updated_at": "2026-12-23T05:20:00Z",
+                "extra": True,
             },
             tenant_id="tenant-b",
         )
         assert res2["success"] is True
         assert captured["body"]["sync_status"]["status"] == "syncing"
         assert captured["body"]["sync_status"]["stage"] == "silver"
-        assert len(captured["body"]["sync_status"]) == 15
+        assert captured["body"]["sync_status"]["extra"] is True
+        assert captured["body"]["sync_status"]["idempotency_key"] is None
+        assert len(captured["body"]["sync_status"]) == 17
 
 
 @pytest.mark.asyncio
@@ -1051,7 +1056,6 @@ async def test_update_sync_status_validation_errors():
             {**base, "timezone": " "},
             {**base, "data_through_date": "23-12-2026"},
             {**base, "updated_at": "2026-12-23T05:19:14"},
-            {**base, "extra": True},
         ]:
             with pytest.raises(ValidationError):
                 await client.connectors.update_sync_status("conn-uuid-123", bad)
