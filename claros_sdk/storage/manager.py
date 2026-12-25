@@ -10,6 +10,7 @@ from claros_sdk.storage.models import (
     PresignedURLResponse,
     StorageAsset,
     StorageAssetListResponse,
+    StorageSyncStatus,
 )
 
 if TYPE_CHECKING:
@@ -230,6 +231,43 @@ class StorageManager:
             raise
         except Exception as exc:
             raise ClarOSError(f"Storage stream failed for '{file_id}': {exc}") from exc
+
+    async def update_sync_status(
+        self,
+        file_id: str,
+        sync_status: StorageSyncStatus | dict[str, Any],
+        tenant_id: str | None = None,
+        workspace_id: str | None = None,
+        user_id: str | None = None,
+    ) -> StorageAsset:
+        """
+        Update sync_status on a ClarOS storage asset via PUT /api/v1/platform/storage/files/{id}.
+
+        Validates the payload against the fixed StorageSyncStatus schema before sending.
+        """
+        validated = (
+            sync_status
+            if isinstance(sync_status, StorageSyncStatus)
+            else StorageSyncStatus.model_validate(sync_status)
+        )
+        headers = self._client.get_tenant_headers(
+            tenant_id=tenant_id, workspace_id=workspace_id, user_id=user_id
+        )
+        params = self._build_params(tenant_id=tenant_id)
+        try:
+            res = await self._client.put(
+                f"{self.BASE_PATH}/files/{file_id}",
+                json={"sync_status": validated.model_dump(mode="json")},
+                params=params,
+                headers=headers or None,
+            )
+        except ClarOSAPIError:
+            raise
+        except Exception as exc:
+            raise ClarOSError(
+                f"Failed to update storage asset sync status for '{file_id}': {exc}"
+            ) from exc
+        return StorageAsset.from_api_response(res)
 
     async def delete(
         self,

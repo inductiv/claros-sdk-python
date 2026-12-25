@@ -5,6 +5,9 @@ from claros_sdk.storage.models import (
     StorageAssetListResponse,
     StorageFolder,
     StoragePaginationMeta,
+    StorageSyncStage,
+    StorageSyncState,
+    StorageSyncStatus,
 )
 
 __all__ = [
@@ -14,4 +17,7 @@ __all__ = [
     "StorageFolder",
     "StorageManager",
     "StoragePaginationMeta",
+    "StorageSyncStage",
+    "StorageSyncState",
+    "StorageSyncStatus",
 ]

@@ -19,7 +19,7 @@ Python SDK for machine-to-machine (M2M) communication, user authentication, tena
 - **Inbound Real-time Event Streaming (SSE)**: Maintain real-time inbound connection to `/api/v1/comm/inbound/stream` with auto-reconnection, event deduplication, and contextual auto-reply (`event.reply()`).
 - **Third-Party Connectors (`client.connectors`)**: Fetch credentials and instantiate official SDK clients (Google, Stripe, ClickHouse, Xero) or call custom HTTP/MCP endpoints with authentication applied and in-memory token caching.
 - **AI Agent Sandbox Code Execution (`client.sandbox`)**: Isolated code execution in Python, Bash, and Shell. Supports synchronous execution, asynchronous runs with real-time SSE streaming, stateful multi-step sessions, and standard AI agent tool schemas.
-- **Multi-Tenant File Storage (`client.storage`)**: Upload, list, inspect metadata, generate pre-signed URLs, download, stream (with HTTP `Range` support), and delete tenant files backed by SeaweedFS.
+- **Multi-Tenant File Storage (`client.storage`)**: Upload, list, inspect metadata, update `sync_status`, generate pre-signed URLs, download, stream (with HTTP `Range` support), and delete tenant files backed by SeaweedFS.
 - **Async API**: Built on `httpx.AsyncClient` for high-performance non-blocking I/O.
 
 ---
@@ -494,11 +494,11 @@ Tenant headers (`X-Tenant-ID`, `X-Workspace-ID`, `X-User-ID`, `Authorization`) a
 
 ### 9. Multi-Tenant File Storage (`client.storage`)
 
-Upload, list, inspect, download, stream, and delete tenant files via `/api/v1/platform/storage`:
+Upload, list, inspect, update sync status, download, stream, and delete tenant files via `/api/v1/platform/storage`:
 
 ```python
 from pathlib import Path
-from claros_sdk import ClarOSClient
+from claros_sdk import ClarOSClient, StorageSyncStatus
 
 async with ClarOSClient(
     base_url="https://api.claros.ai",
@@ -532,7 +532,21 @@ async with ClarOSClient(
     async for chunk in client.storage.stream(asset.id, range_header="bytes=0-1023"):
         process_chunk(chunk)
 
-    # 7. Delete file
+    # 7. Update file sync status (validates against StorageSyncStatus schema)
+    updated = await client.storage.update_sync_status(
+        asset.id,
+        StorageSyncStatus(
+            asset_id=asset.id,
+            status="synced",
+            stage="matching",
+            message="Up to date",
+            last_synced_at="2026-12-24T18:14:08Z",
+            manual_sync_available_at="2026-12-24T18:19:07Z",
+            updated_at="2026-12-24T18:14:08Z",
+        ),
+    )
+
+    # 8. Delete file
     await client.storage.delete(asset.id)
 ```
 
@@ -614,6 +628,7 @@ async with ClarOSClient(
   - `upload(file, file_name=None, category="general", content_type=None, subfolder=None, ...)` -> `StorageAsset` (`POST /api/v1/platform/storage/upload`).
   - `list_files(page=1, limit=20, category=None, folder_name=None, ...)` -> `StorageAssetListResponse` (`GET /api/v1/platform/storage/files`).
   - `get_metadata(file_id, ...)` -> `StorageAsset` (`GET /api/v1/platform/storage/files/{id}/metadata`).
+  - `update_sync_status(file_id, sync_status, ...)` -> `StorageAsset` (`PUT /api/v1/platform/storage/files/{id}`). Validates `sync_status` against `StorageSyncStatus` (`idle | enqueued | syncing | synced | failed`; optional `stage`: `bronze | silver | matching`; requires `asset_id` and ISO-8601 `updated_at` with timezone).
   - `get_presigned_url(file_id, ...)` -> `PresignedURLResponse` (`GET /api/v1/platform/storage/files/{id}?presign=true`).
   - `download(file_id, ...)` -> `bytes` (`GET /api/v1/platform/storage/files/{id}`).
   - `stream(file_id, range_header=None, chunk_size=65536, ...)` -> `AsyncIterator[bytes]` (`GET /api/v1/platform/storage/files/{id}/stream`).

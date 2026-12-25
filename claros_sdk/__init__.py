@@ -66,6 +66,9 @@ from claros_sdk.storage import (
     StorageFolder,
     StorageManager,
     StoragePaginationMeta,
+    StorageSyncStage,
+    StorageSyncState,
+    StorageSyncStatus,
 )
 
 __all__ = [
@@ -113,6 +116,9 @@ __all__ = [
     "StorageFolder",
     "StorageManager",
     "StoragePaginationMeta",
+    "StorageSyncStage",
+    "StorageSyncState",
+    "StorageSyncStatus",
     "StreamEvent",
     "TenantAuthContextPayload",
     "TenantAuthContextResponse",

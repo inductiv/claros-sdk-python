@@ -4,7 +4,7 @@ import json
 import httpx
 import pytest
 
-from claros_sdk import ClarOSClient, StorageAsset, StorageFolder
+from claros_sdk import ClarOSClient, StorageAsset, StorageFolder, StorageSyncStatus
 
 
 @pytest.mark.asyncio
@@ -241,3 +241,78 @@ async def test_storage_subfolders() -> None:
         assert sub_listing.items[0].subfolder == "bronze/transformed"
         assert isinstance(sub_listing.items[1], StorageAsset)
         assert sub_listing.items[1].subfolder == "bronze"
+
+
+@pytest.mark.asyncio
+async def test_storage_update_sync_status() -> None:
+    tenant_id = "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"
+    file_id = "11111111-2222-3333-4444-555555555555"
+    captured: list[dict[str, object]] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.method == "PUT" and request.url.path == f"/api/v1/platform/storage/files/{file_id}":
+            assert request.headers.get("X-Tenant-ID") == tenant_id
+            body = json.loads(request.read().decode("utf-8"))
+            captured.append(body)
+            return httpx.Response(
+                200,
+                json={
+                    "payload": {
+                        "id": file_id,
+                        "tenant_id": tenant_id,
+                        "category": "data",
+                        "file_name": "report.csv",
+                        "sync_status": body["sync_status"],
+                    }
+                },
+            )
+        return httpx.Response(404, text=f"Unhandled {request.method} {request.url.path}")
+
+    transport = httpx.MockTransport(handler)
+    async with httpx.AsyncClient(transport=transport) as http_client:
+        client = ClarOSClient(
+            base_url="https://api.claros.ai",
+            httpx_client=http_client,
+            tenant_id=tenant_id,
+        )
+
+        payload = StorageSyncStatus(
+            asset_id=file_id,
+            status="synced",
+            stage="matching",
+            message="Up to date",
+            last_synced_at="2026-12-24T18:14:08Z",
+            manual_sync_available_at="2026-12-24T18:19:07Z",
+            updated_at="2026-12-24T18:14:08Z",
+        )
+        updated = await client.storage.update_sync_status(file_id, payload)
+        assert isinstance(updated, StorageAsset)
+        assert isinstance(updated.sync_status, StorageSyncStatus)
+        assert updated.sync_status.status == "synced"
+        assert updated.sync_status.stage == "matching"
+        assert captured[0]["sync_status"]["asset_id"] == file_id
+        assert captured[0]["sync_status"]["status"] == "synced"
+
+        # Accepts dict and validates
+        updated_dict = await client.storage.update_sync_status(
+            file_id,
+            {
+                "asset_id": file_id,
+                "status": "enqueued",
+                "updated_at": "2026-12-24T18:20:00Z",
+            },
+        )
+        assert isinstance(updated_dict.sync_status, StorageSyncStatus)
+        assert updated_dict.sync_status.status == "enqueued"
+
+        # Rejects invalid status before sending HTTP request
+        with pytest.raises(Exception):
+            await client.storage.update_sync_status(
+                file_id,
+                {
+                    "asset_id": file_id,
+                    "status": "paused",
+                    "updated_at": "2026-12-24T18:20:00Z",
+                },
+            )
+        assert len(captured) == 2

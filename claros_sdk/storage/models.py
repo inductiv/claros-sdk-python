@@ -3,7 +3,57 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
+
+StorageSyncState = Literal[
+    "idle",
+    "enqueued",
+    "syncing",
+    "synced",
+    "failed",
+]
+
+StorageSyncStage = Literal["bronze", "silver", "matching"]
+
+
+class StorageSyncStatus(BaseModel):
+    """Sync status payload stored in ClarOS storage_assets.sync_status."""
+
+    model_config = ConfigDict(extra="allow")
+
+    asset_id: str
+    status: StorageSyncState
+    stage: StorageSyncStage | None = None
+    message: str | None = None
+    workflow_id: str | None = None
+    idempotency_key: str | None = None
+    last_synced_at: str | None = None
+    manual_sync_available_at: str | None = None
+    error_code: str | None = None
+    error: str | None = None
+    updated_at: str
+
+    @field_validator("asset_id")
+    @classmethod
+    def _validate_non_empty(cls, value: str) -> str:
+        if not value.strip():
+            raise ValueError("must not be empty")
+        return value
+
+    @field_validator(
+        "last_synced_at",
+        "manual_sync_available_at",
+        "updated_at",
+    )
+    @classmethod
+    def _validate_iso_timestamp(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        normalized = value[:-1] + "+00:00" if value.endswith("Z") else value
+        parsed = datetime.fromisoformat(normalized)
+        if parsed.tzinfo is None:
+            raise ValueError("must include timezone offset or 'Z'")
+        return value
 
 
 class StorageAsset(BaseModel):
@@ -23,6 +73,7 @@ class StorageAsset(BaseModel):
     bucket_name: str = ""
     file_key: str = ""
     checksum: str | None = None
+    sync_status: StorageSyncStatus | dict[str, Any] | None = None
     created_at: datetime | str | None = None
     updated_at: datetime | str | None = None
 
